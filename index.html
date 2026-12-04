@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>BlockOut - 3D Puzzle Game</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icon_32.png">
+    <link rel="apple-touch-icon" href="assets/icon.png">
+    <link rel="stylesheet" href="style.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"
+        }
+    }
+    </script>
+</head>
+<body>
+    <div id="app-container">
+        <!-- Left Sidebar: Next Preview & Layer Tower -->
+        <aside id="left-sidebar">
+            <div id="preview-container">
+                <div class="sidebar-card-title">NEXT PIECE</div>
+                <canvas id="preview-canvas" width="156" height="118"></canvas>
+                <div id="preview-name" class="preview-label">&mdash;</div>
+            </div>
+
+            <div id="tower-container">
+                <div class="sidebar-card-title">LAYERS</div>
+                <div class="tower-subtitle">TOP &mdash; FLOOR</div>
+                <div id="tower-canvas-wrap">
+                    <canvas id="tower-canvas"></canvas>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center 3D Playfield Canvas -->
+        <main id="main-playfield">
+            <div id="canvas-container"></div>
+
+            <!-- Floating Score Popups & Clear Banners -->
+            <div id="fx-layer" aria-live="polite"></div>
+
+            <!-- Boot / WebGL / Offline Error Overlay -->
+            <div id="boot-error-overlay" class="game-overlay" style="display: none;">
+                <div class="overlay-box error-box">
+                    <h2 id="boot-error-title">UNABLE TO START</h2>
+                    <p id="boot-error-message"></p>
+                    <div id="boot-error-hint" class="error-hint"></div>
+                </div>
+            </div>
+
+            <!-- Start / Title Overlay -->
+            <div id="start-overlay" class="game-overlay" style="display: none;">
+                <div class="overlay-box start-box">
+                    <h2 class="start-title">BLOCKOUT</h2>
+                    <p class="start-subtitle">3D FALLING POLYCUBE PUZZLE</p>
+
+                    <div class="start-picker">
+                        <div class="picker-label">PIECE SET</div>
+                        <div class="pill-group" id="start-set-pills">
+                            <button type="button" class="pill-btn" data-set="flat">Flat (8)</button>
+                            <button type="button" class="pill-btn" data-set="basic">Basic 3D (10)</button>
+                            <button type="button" class="pill-btn" data-set="extended">Extended (41)</button>
+                        </div>
+                    </div>
+
+                    <div class="start-picker">
+                        <div class="picker-label">DIFFICULTY</div>
+                        <div class="pill-group" id="start-diff-pills">
+                            <button type="button" class="pill-btn" data-diff="easy">Easy</button>
+                            <button type="button" class="pill-btn" data-diff="normal">Normal</button>
+                            <button type="button" class="pill-btn" data-diff="hard">Hard</button>
+                            <button type="button" class="pill-btn" data-diff="extreme">Extreme</button>
+                        </div>
+                    </div>
+
+                    <button id="btn-start-game" class="btn btn-primary btn-lg">START GAME</button>
+                    <div class="start-hint">Press <strong>Space</strong> or <strong>Enter</strong> to play</div>
+                </div>
+            </div>
+
+            <!-- In-game Pause Overlay -->
+            <div id="pause-overlay" class="game-overlay" style="display: none;">
+                <div class="overlay-box">
+                    <h2>PAUSED</h2>
+                    <p>Press <strong>P</strong>, <strong>Esc</strong>, or click below to resume</p>
+                    <button id="btn-resume" class="btn btn-primary">Resume</button>
+                </div>
+            </div>
+
+            <!-- Game Over Overlay -->
+            <div id="gameover-overlay" class="game-overlay" style="display: none;">
+                <div class="overlay-box gameover-box">
+                    <h2>GAME OVER</h2>
+                    <div id="gameover-new-record" class="new-record-badge" style="display: none;">NEW HIGH SCORE!</div>
+                    <div class="gameover-stat">
+                        <span>Final Score:</span>
+                        <strong id="gameover-score">0</strong>
+                    </div>
+                    <div class="gameover-stat">
+                        <span>Best Score:</span>
+                        <strong id="gameover-highscore">0</strong>
+                    </div>
+                    <div id="gameover-leaderboard-wrap" class="leaderboard-wrap" style="display: none;">
+                        <div class="leaderboard-title">TOP SCORES</div>
+                        <ol id="gameover-leaderboard" class="leaderboard-list"></ol>
+                    </div>
+                    <button id="btn-play-again" class="btn btn-primary">Play Again</button>
+                </div>
+            </div>
+
+            <!-- Touch / Mobile On-Screen D-Pad & Controls -->
+            <div id="touch-controls">
+                <div class="touch-cluster touch-left">
+                    <button id="btn-touch-up" class="touch-btn" aria-label="Move Up">&uarr;</button>
+                    <div class="touch-row">
+                        <button id="btn-touch-left" class="touch-btn" aria-label="Move Left">&larr;</button>
+                        <button id="btn-touch-down" class="touch-btn" aria-label="Move Down">&darr;</button>
+                        <button id="btn-touch-right" class="touch-btn" aria-label="Move Right">&rarr;</button>
+                    </div>
+                    <div class="touch-row">
+                        <button id="btn-touch-soft-drop" class="touch-btn touch-soft-btn">STEP</button>
+                        <button id="btn-touch-drop" class="touch-btn touch-drop-btn">DROP</button>
+                    </div>
+                </div>
+                <div class="touch-cluster touch-right">
+                    <div class="touch-row">
+                        <button id="btn-touch-rx-neg" class="touch-btn">Pitch &uarr;</button>
+                        <button id="btn-touch-rx-pos" class="touch-btn">Pitch &darr;</button>
+                    </div>
+                    <div class="touch-row">
+                        <button id="btn-touch-ry-neg" class="touch-btn">Yaw &larr;</button>
+                        <button id="btn-touch-ry-pos" class="touch-btn">Yaw &rarr;</button>
+                    </div>
+                    <div class="touch-row">
+                        <button id="btn-touch-rz-neg" class="touch-btn">Roll &#8634;</button>
+                        <button id="btn-touch-rz-pos" class="touch-btn">Roll &#8635;</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Right Sidebar: HUD & Game Stats -->
+        <aside id="right-sidebar">
+            <header class="game-header">
+                <h1 class="game-title">BLOCKOUT</h1>
+                <div class="game-subtitle">WEB EDITION</div>
+                <div id="hud-pit-info" class="pit-badge">PIT: 5x5x10 &middot; Basic</div>
+                <div id="hud-difficulty" class="difficulty-badge diff-easy">DIFFICULTY: Easy (5.51s)</div>
+            </header>
+
+            <section class="stat-block">
+                <div class="stat-label">SCORE</div>
+                <div id="hud-score" class="stat-value score-glow">00000000</div>
+            </section>
+
+            <section class="stat-block">
+                <div id="hud-highscore-label" class="stat-label">HIGH SCORE (Easy)</div>
+                <div id="hud-highscore" class="stat-value text-muted">00000000</div>
+            </section>
+
+            <div class="stat-row">
+                <div class="stat-cell">
+                    <div class="stat-label">LEVEL</div>
+                    <div id="hud-level" class="stat-value text-accent">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">CLEARED</div>
+                    <div id="hud-lines" class="stat-value">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">CUBES</div>
+                    <div id="hud-cubes" class="stat-value">0</div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="button-group">
+                <button id="btn-settings" class="btn btn-secondary">Settings</button>
+                <button id="btn-pause" class="btn btn-secondary">Pause</button>
+                <button id="btn-restart" class="btn btn-danger">Restart</button>
+            </div>
+
+            <!-- Controls Legend -->
+            <div class="controls-card">
+                <div class="controls-title">CONTROLS</div>
+                <div class="control-item"><span>Arrow Keys</span><strong>Move X / Y</strong></div>
+                <div class="control-item"><span>W / S (8 / 2)</span><strong>Pitch X</strong></div>
+                <div class="control-item"><span>A / D (4 / 6)</span><strong>Yaw Y</strong></div>
+                <div class="control-item"><span>Q / E (7 / 9)</span><strong>Roll Z</strong></div>
+                <div class="control-item"><span>Shift / C / Enter</span><strong>Soft Drop</strong></div>
+                <div class="control-item"><span>Spacebar</span><strong>Hard Drop</strong></div>
+                <div class="control-item"><span>P / Esc</span><strong>Pause Game</strong></div>
+                <div class="control-item"><span>R</span><strong>Restart</strong></div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- In-Page Settings Modal -->
+    <div id="settings-modal" class="modal-backdrop" style="display: none;">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h2>Game Settings</h2>
+                <button id="modal-close" class="modal-close-btn" aria-label="Close Settings">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="settings-form" onsubmit="event.preventDefault();">
+                    <!-- Pit Dimensions -->
+                    <fieldset class="form-section">
+                        <legend>Pit Dimensions</legend>
+                        <div class="form-row-3">
+                            <label>
+                                <span>Width (3-7):</span>
+                                <input type="number" id="cfg-width" min="3" max="7" value="5">
+                            </label>
+                            <label>
+                                <span>Length (3-7):</span>
+                                <input type="number" id="cfg-height" min="3" max="7" value="5">
+                            </label>
+                            <label>
+                                <span>Depth (6-18):</span>
+                                <input type="number" id="cfg-depth" min="6" max="18" value="10">
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <!-- Difficulty, Piece Set & Visuals -->
+                    <fieldset class="form-section">
+                        <legend>Gameplay &amp; Visuals</legend>
+                        <div class="form-row-3">
+                            <label>
+                                <span>Piece Set:</span>
+                                <select id="cfg-piece-set">
+                                    <option value="flat">Flat Fun (8)</option>
+                                    <option value="basic">Basic 3D (10)</option>
+                                    <option value="extended">Extended 3D (41)</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span>Difficulty:</span>
+                                <select id="cfg-difficulty">
+                                    <option value="easy">Easy (Level 0)</option>
+                                    <option value="normal">Normal (Level 2)</option>
+                                    <option value="hard">Hard (Level 4)</option>
+                                    <option value="extreme">Extreme (Level 6)</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span>Color Theme:</span>
+                                <select id="cfg-theme">
+                                    <option value="default">Modern Default</option>
+                                    <option value="dark">Dark Theme</option>
+                                    <option value="blockout2">Classic BlockOut 2 (DOS)</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="form-row-checkboxes">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="cfg-color-layer" checked>
+                                <span>Color blocks by layer depth</span>
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="cfg-preview" checked>
+                                <span>Show 3D next piece preview</span>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <!-- Initial Step Times -->
+                    <fieldset class="form-section">
+                        <legend>Initial Step Times (seconds, 0.1 - 20.0)</legend>
+                        <div class="form-row-4">
+                            <label>
+                                <span>Easy:</span>
+                                <input type="number" id="cfg-step-easy" step="0.01" min="0.1" max="20.0" value="5.51">
+                            </label>
+                            <label>
+                                <span>Normal:</span>
+                                <input type="number" id="cfg-step-normal" step="0.01" min="0.1" max="20.0" value="2.26">
+                            </label>
+                            <label>
+                                <span>Hard:</span>
+                                <input type="number" id="cfg-step-hard" step="0.01" min="0.1" max="20.0" value="0.92">
+                            </label>
+                            <label>
+                                <span>Extreme:</span>
+                                <input type="number" id="cfg-step-extreme" step="0.01" min="0.1" max="20.0" value="0.38">
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <!-- Audio Options -->
+                    <fieldset class="form-section">
+                        <legend>Audio</legend>
+                        <div class="form-row-2">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="cfg-sound-enable" checked>
+                                <span>Sound effects enabled</span>
+                            </label>
+                            <label>
+                                <span>Volume (<span id="cfg-sound-volume-val">80%</span>):</span>
+                                <input type="range" id="cfg-sound-volume" min="0" max="1" step="0.05" value="0.8">
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <!-- Maintenance Buttons -->
+                    <div class="form-row-actions">
+                        <button type="button" id="btn-reset-defaults" class="btn btn-outline">Reset Settings to Default</button>
+                        <button type="button" id="btn-reset-highscores" class="btn btn-outline text-danger">Reset High Scores</button>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btn-cancel-settings" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="btn-save-settings" class="btn btn-primary">Save &amp; Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Boot Watchdog: detect file:// protocol or failed Three.js CDN load -->
+    <script>
+        (function () {
+            function showError(title, msg, hint) {
+                var overlay = document.getElementById('boot-error-overlay');
+                if (!overlay) return;
+                document.getElementById('boot-error-title').textContent = title;
+                document.getElementById('boot-error-message').textContent = msg;
+                document.getElementById('boot-error-hint').innerHTML = hint || '';
+                overlay.style.display = 'flex';
+            }
+
+            if (window.location.protocol === 'file:') {
+                showError(
+                    'LOCAL SERVER REQUIRED',
+                    'Browsers block ES modules when index.html is opened directly via file://.',
+                    'Run <code>make serve</code> or <code>python3 -m http.server 8080</code> in the project folder, then open <code>http://localhost:8080</code>.'
+                );
+                return;
+            }
+
+            window.setTimeout(function () {
+                if (!window.__BLOCKOUT_BOOTED__) {
+                    showError(
+                        'FAILED TO LOAD 3D ENGINE',
+                        'BlockOut could not load Three.js or initialize WebGL.',
+                        'Check your internet connection (Three.js loads from jsDelivr CDN), disable script blockers for this page, and verify WebGL is enabled in your browser.'
+                    );
+                }
+            }, 5000);
+        })();
+    </script>
+
+    <!-- Application Script Entry -->
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

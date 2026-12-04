@@ -1,0 +1,16 @@
+# Temporary and log files
+*.log
+*.tmp
+*.bak
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.directory
+*~
+*.swp
+*.swo
+*.kate-swp
+.vscode/
+.idea/
+*.code-workspace
